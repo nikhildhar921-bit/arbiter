@@ -23,8 +23,7 @@ evals/results/*
 loadtest/results_*.csv
 
 # Personal notes
-plan.md
-phase.md
+*.md
 .vscode
 sample-documents
 .DS_Store

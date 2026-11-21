@@ -13,5 +13,12 @@ class Settings(BaseSettings):
     # load test doesn't cost real money or contend for the local Qdrant lock.
     # Not for normal use — set only for a load-test run.
     load_test_mode: bool = False
+    # Stub business-logic service, split out for container/Kubernetes practice.
+    business_logic_url: str = "http://localhost:9000"
+    # MCP server: the URL Claude connects to, and the single login allowed on
+    # the OAuth login page. Login is refused while email/password are empty.
+    mcp_base_url: str = "http://localhost:8000"
+    mcp_login_email: str = ""
+    mcp_login_password: str = ""
 
 settings = Settings()

@@ -8,5 +8,6 @@ evals/results
 loadtest/results_*.csv
 .env
 *.md
+!README.md
 .claude
 .vscode

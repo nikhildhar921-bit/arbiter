@@ -201,6 +201,8 @@ async def is_loan_accepted(id: int) -> bool:
 
 # Bump when the rule thresholds or logic change, stored with each rule result
 RULES_VERSION = "v1"
+# Applications at or below this declared monthly income are rejected before the rules run
+MIN_MONTHLY_INCOME = 90000
 
 
 def mockBureauData(pan: str) -> dict:
@@ -240,8 +242,32 @@ def evaluateApplication(data: loanApplicationClass, bureau: dict) -> dict:
     return all_result 
 
 
+ELIGIBILITY = {"APPROVED": "yes", "CONDITIONAL": "conditional", "DENIED": "no"}
+
+
+def checkEligibility(data: ExtractedLoanApplication) -> dict:
+    """Same rules as receiveLoanApplication, but read-only: nothing is saved or embedded."""
+    if data.loan_request.declared_monthly_income <= MIN_MONTHLY_INCOME:
+        return {
+            "eligible": "no",
+            "verdict": "DENIED",
+            "reason": f"Declared monthly income is at or below {MIN_MONTHLY_INCOME}",
+        }
+
+    bureau = mockBureauData(data.applicant.pan)
+    evaluation = evaluateApplication(data, bureau)
+    return {
+        "eligible": ELIGIBILITY[evaluation["verdict"]],
+        "verdict": evaluation["verdict"],
+        "confidence": evaluation["confidence"],
+        "applicant_name": data.applicant.name,
+        "loan_amount": data.loan_request.amount,
+        "rules": evaluation["rules"],
+    }
+
+
 async def receiveLoanApplication(data: loanApplicationClass) -> dict:
-    if data.loan_request.declared_monthly_income <= 90000:
+    if data.loan_request.declared_monthly_income <= MIN_MONTHLY_INCOME:
         return {"error": "income too low"}
 
     # Build the ORM object from the validated data

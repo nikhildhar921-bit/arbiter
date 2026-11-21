@@ -27,7 +27,7 @@ from arbiter.constant.constant import (
 )
 from arbiter.redis_client import redis_client
 from arbiter.services import processFile
-from arbiter.services.processdata import get_publish_events, receiveLoanApplication as save_loan_application, get_application as getApplication, get_decision as getDec, get_decision_for_application as getDecisionForApplication, is_loan_accepted as isLoanAccepted, processRAGContent, save_publish_events, searchFromRAGFunc, keywordSearchFromRAGFunc, retrieveForDecisionFunc, parseLoanApplicationText
+from arbiter.services.processdata import get_publish_events, receiveLoanApplication as save_loan_application, get_application as getApplication, get_decision as getDec, get_decision_for_application as getDecisionForApplication, is_loan_accepted as isLoanAccepted, processRAGContent, save_publish_events, searchFromRAGFunc, keywordSearchFromRAGFunc, retrieveForDecisionFunc, parseLoanApplicationText, checkEligibility
 import io
 
 log = logging.getLogger(__name__)
@@ -118,6 +118,16 @@ async def receiveLoanApplicationFromFile(file: UploadFile):
     except Exception as e:
         log.exception("loan application extraction crashed")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+def checkEligibilityFromText(text: str) -> dict:
+    """Read-only check for the MCP tool, so the same document can be checked repeatedly."""
+    try:
+        parsed = parseLoanApplicationText(text)
+    except ValidationError as e:
+        log.info("eligibility check incomplete, routing to human review: %s", e)
+        return {"eligible": "needs_review", "reason": str(e)}
+    return checkEligibility(parsed)
 
 
 async def receiveLoanApplication(data: loanApplicationClass):

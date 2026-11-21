@@ -13,7 +13,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /uvx /bin/
 WORKDIR /app
 
 # Dependencies first, so a code change does not re-resolve the whole lock file.
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
@@ -30,7 +30,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # BASE_DIR (= __file__/../../..) resolve to /app so static/ is found.
 # If you ever switch to a non-editable install this breaks — see README note.
 
-RUN useradd --create-home --uid 10001 arbiter && chown -R arbiter:arbiter /app
+RUN useradd --create-home --uid 10001 arbiter \
+    && mkdir -p /app/qdrant_data \
+    && chown -R arbiter:arbiter /app
 USER arbiter
 
 EXPOSE 8000

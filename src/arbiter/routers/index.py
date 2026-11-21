@@ -1,6 +1,16 @@
+import httpx
 from fastapi import APIRouter, UploadFile
+from arbiter.config import settings
 from arbiter.controllers.processdata import receiveLoanApplicationFromFile, get_application as getApp, get_decision as getDec, get_decision_for_application as getDecisionForApp, is_loan_accepted as isLoanAccepted, loadFileForRAG, searchRAG, retrieveForDecision
 router = APIRouter(prefix="/route")
+
+
+@router.get("/internal_check")
+async def internal_check():
+    """Proves the rest container can reach the business-logic container over HTTP."""
+    async with httpx.AsyncClient() as client:
+        resp = await client.get(f"{settings.business_logic_url}/internal/health", timeout=5)
+        return resp.json()
 
 @router.post("/load_file")
 async def load_file_for_RAG(file: UploadFile):
