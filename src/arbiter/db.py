@@ -90,6 +90,12 @@ def save_application_with_events(application, build_events):
         session.commit()
         return application.id
 
+def get_application_id_by_idempotency_key(idempotency_key) -> int | None:
+    from arbiter.models.application import Application
+    statement = select(Application.id).where(Application.idempotency_key == idempotency_key)
+    with SessionLocal() as session:
+        return session.execute(statement).scalar_one_or_none()
+
 def getPublishEvent():
     from arbiter.models.outbox_events import OutboxEvents
     statement = select(OutboxEvents).where(OutboxEvents.published_at.is_(None))

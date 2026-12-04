@@ -1,0 +1,419 @@
+{
+  "name": "Arbiter loan intake",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Arbiter loan intake\nArbiter's deterministic rules make the decision.\nAI is used only on the denied path, to explain the decision from the lending policy text (RAG).",
+        "height": 140,
+        "width": 560
+      },
+      "id": "f862c7f5-a775-44fd-9f51-8a3779374e57",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Submit a loan application",
+        "formDescription": "Upload the application document. Arbiter decides and emails the result.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Application document",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".txt,.pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Notify email",
+              "fieldType": "email",
+              "placeholder": "you@example.com",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5d8e8938-7a53-4f98-980c-40aeae122ae0",
+      "name": "Loan application form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "1c8f21ec-8c16-4e8e-b04d-98d55b3c4916"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The form stores the upload under a key built from the field label.\n// Rename it to \"file\", the field name Arbiter's endpoint expects.\nreturn $input.all().map((item) => {\n  const key = Object.keys(item.binary ?? {})[0];\n  if (!key) throw new Error('No document was uploaded');\n  return { json: item.json, binary: { file: item.binary[key] } };\n});"
+      },
+      "id": "951f95f5-8955-4fd7-b4ab-38ba77077a50",
+      "name": "Prepare file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rest:8000/route/loan_application",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c1dc8322-357d-418b-88ae-8eb3a3a619ba",
+      "name": "Arbiter: submit application",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1b693c66-3e2c-41d0-a446-3737611f8c8f",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2c34b27b-3470-4ee3-801f-eb3947c2f2f8",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://rest:8000/route/get_decision_for_application?application_id={{ $json.id }}",
+        "options": {}
+      },
+      "id": "f9401ca1-c765-4db0-a510-9d014ab984ad",
+      "name": "Arbiter: get decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "arbiter@example.com",
+        "toEmail": "={{ $('Loan application form').item.json['Notify email'] }}",
+        "subject": "Loan application needs human review",
+        "emailFormat": "text",
+        "text": "=Arbiter could not decide on this document automatically.\n\nReason: {{ $json.reason || $json.error || JSON.stringify($json) }}\n\nPlease review it manually.",
+        "options": {}
+      },
+      "id": "e9f39541-9824-47ce-96e1-e6fa7adf3a9a",
+      "name": "Email: human review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "17bfe7de-e417-43e4-a68c-fed33e5e21e9",
+                    "leftValue": "={{ $json.verdict }}",
+                    "rightValue": "APPROVED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d6e922a2-b63a-42de-ac46-fffbc132ffa3",
+                    "leftValue": "={{ $json.verdict }}",
+                    "rightValue": "CONDITIONAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Conditional"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "52b74115-e8c4-423c-93f4-6b919a1aca3d",
+                    "leftValue": "={{ $json.verdict }}",
+                    "rightValue": "DENIED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Denied"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8116f55b-1272-45a5-925d-6badc6d09d3e",
+      "name": "Route by verdict",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "arbiter@example.com",
+        "toEmail": "={{ $('Loan application form').item.json['Notify email'] }}",
+        "subject": "=Loan application #{{ $json.application_id }} approved",
+        "emailFormat": "text",
+        "text": "=Application #{{ $json.application_id }} was APPROVED (confidence {{ $json.confidence }}%).\n\nRules checked:\n{{ $json.rules_json.map(r => (r.passed ? '✔ ' : '✘ ') + r.rule_name + ': ' + (r.details || '')).join('\\n') }}",
+        "options": {}
+      },
+      "id": "f50e4d47-a45a-4fc7-8b59-0434c39ea280",
+      "name": "Email: approved",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "arbiter@example.com",
+        "toEmail": "={{ $('Loan application form').item.json['Notify email'] }}",
+        "subject": "=Loan application #{{ $json.application_id }} conditionally approved",
+        "emailFormat": "text",
+        "text": "=Application #{{ $json.application_id }} is CONDITIONAL (confidence {{ $json.confidence }}%): a co-signer or a higher down payment is required.\n\nRules checked:\n{{ $json.rules_json.map(r => (r.passed ? '✔ ' : '✘ ') + r.rule_name + ': ' + (r.details || '')).join('\\n') }}",
+        "options": {}
+      },
+      "id": "28859a6f-c409-46f3-b6c9-0634f318a048",
+      "name": "Email: conditional offer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://rest:8000/route/retrieve_for_decision?application_id={{ $json.application_id }}",
+        "options": {}
+      },
+      "id": "f520497c-f65e-4856-aca8-f7c483b025d6",
+      "name": "Arbiter: explain decision (RAG)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "arbiter@example.com",
+        "toEmail": "={{ $('Loan application form').item.json['Notify email'] }}",
+        "subject": "=Loan application #{{ $json.application_id }} denied",
+        "emailFormat": "text",
+        "text": "=Application #{{ $json.application_id }} was DENIED.\n\nWhy, based on the lending policy:\n{{ $json.explanation }}",
+        "options": {}
+      },
+      "id": "9fc7cdbf-520a-4ac8-af44-7fbcff8e3a1b",
+      "name": "Email: denied with reason",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1560,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Loan application form": {
+      "main": [
+        [
+          {
+            "node": "Prepare file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare file": {
+      "main": [
+        [
+          {
+            "node": "Arbiter: submit application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arbiter: submit application": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Arbiter: get decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arbiter: get decision": {
+      "main": [
+        [
+          {
+            "node": "Route by verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by verdict": {
+      "main": [
+        [
+          {
+            "node": "Email: approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: conditional offer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Arbiter: explain decision (RAG)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arbiter: explain decision (RAG)": {
+      "main": [
+        [
+          {
+            "node": "Email: denied with reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

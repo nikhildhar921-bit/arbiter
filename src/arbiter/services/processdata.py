@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from decimal import Decimal
 from openai import AsyncOpenAI
+from sqlalchemy.exc import IntegrityError
 from qdrant_client.models import Distance, PointStruct, VectorParams
 from arbiter.constant.constant import (
     ExtractedLoanApplication,
@@ -26,6 +27,7 @@ from arbiter.db import (
     get_decision_context as getDecisionContext,
     get_decision_for_application as getDecisionForApplication,
     updataPublisEvents,
+    get_application_id_by_idempotency_key,
 )
 from arbiter.models import Application, Employment, Liability, LoanRequest, Decision
 from arbiter.config import settings
@@ -325,7 +327,16 @@ async def receiveLoanApplication(data: loanApplicationClass) -> dict:
         ]
 
     # One transaction: application + decision + both outbox events commit together
-    application_id = save_application_with_events(application, build_events)
+    try:
+        application_id = save_application_with_events(application, build_events)
+    except IntegrityError:
+        # Redis no longer has this idempotency key (expired after 24h, or Redis
+        # restarted), but Postgres still has the application: return it
+        # instead of failing, and skip the RAG write that was already done.
+        existing_id = get_application_id_by_idempotency_key(data.idempotency_key)
+        if existing_id is None:
+            raise
+        return {"id": existing_id, **data.model_dump(mode="json")}
 
     # PII-free summary for RAG
     liability_lines = "; ".join(

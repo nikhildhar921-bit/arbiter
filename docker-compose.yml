@@ -74,6 +74,22 @@ services:
     depends_on:
       rest: {condition: service_started}
 
+  # Optional, for the workflow in n8n/. Only starts with --profile n8n.
+  # On the same network as rest, so workflows call http://rest:8000.
+  n8n:
+    image: n8nio/n8n:1.97.1
+    profiles: [n8n]
+    ports: ["5678:5678"]
+    environment:
+      GENERIC_TIMEZONE: Asia/Kolkata
+      # Local http only: Safari rejects n8n's secure cookie on http://localhost.
+      # Remove this if n8n is ever served over HTTPS.
+      N8N_SECURE_COOKIE: "false"
+    volumes: [n8ndata:/home/node/.n8n]
+    depends_on:
+      rest: {condition: service_started}
+
 volumes:
   pgdata:
   qdrantdata:
+  n8ndata:
